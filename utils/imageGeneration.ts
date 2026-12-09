@@ -56,15 +56,32 @@ export function isImageApiVerified(config?: ImageGenerationApiConfig): boolean {
     );
 }
 
+function resolveOpenAiImageEndpoint(baseUrl: string): string {
+    const clean = (baseUrl || DEFAULT_IMAGE_API_URL).trim().replace(/\/+$/, '');
+    const normalized = clean.replace(/\/api\/v[12](?:\/.*)?$/i, '');
+    return normalized.endsWith('/v1')
+        ? `${normalized}/images/generations`
+        : `${normalized}/v1/images/generations`;
+}
+
+function resolveOpenAiModelsEndpoint(baseUrl: string): string {
+    const clean = (baseUrl || DEFAULT_IMAGE_API_URL).trim().replace(/\/+$/, '');
+    const normalized = clean.replace(/\/api\/v[12](?:\/.*)?$/i, '');
+    return normalized.endsWith('/v1')
+        ? `${normalized}/models`
+        : `${normalized}/v1/models`;
+}
+
 export async function testImageApiConnection(config: ImageGenerationApiConfig): Promise<void> {
     if (!config.apiKey.trim()) throw new Error('请先填写 API Key');
-    const response = await fetch(`${normalizeImageApiBase(config.baseUrl)}/api/v2/points/balance`, {
+    const modelsUrl = resolveOpenAiModelsEndpoint(config.baseUrl);
+    const response = await fetch(modelsUrl, {
         method: 'GET',
         headers: { Authorization: `Bearer ${config.apiKey.trim()}` },
     });
-    if (!response.ok) throw new Error(await readApiError(response, `连接失败（HTTP ${response.status}）`));
-    const data = await response.json().catch(() => null);
-    if (data?.code !== 200 || !data?.data) throw new Error(data?.message || '连接成功，但余额接口返回格式不正确');
+    if (!response.ok) {
+        throw new Error(await readApiError(response, `连接失败（HTTP ${response.status}）`));
+    }
 }
 
 /** 默认关闭主动发图时的客户端保险丝：只允许最新用户消息明确索图。 */
