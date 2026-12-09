@@ -264,57 +264,6 @@ async function generateCharacterImageRequest(
     });
 }
 
-    if (!api.apiKey.trim()) throw new Error('生图 API Key 尚未配置');
-    const cfg = char.imageGeneration;
-    if (!cfg?.enabled) throw new Error('当前角色尚未开启生图');
-
-    const referenceUrl = /^https?:\/\//i.test(cfg.referenceImage || '') ? cfg.referenceImage!.trim() : '';
-    const prompt = buildGenerationPrompt(char, cfg, request, !!referenceUrl);
-    const base = normalizeImageApiBase(api.baseUrl);
-    const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${api.apiKey.trim()}`,
-        'X-Channel': api.channel || DEFAULT_IMAGE_CHANNEL,
-    };
-    const submitEndpoint = `${base}/api/v2/gpt-image-2`;
-    let response: Response;
-    try {
-        response = await fetch(submitEndpoint, {
-            method: 'POST',
-            headers,
-            body: JSON.stringify({
-                prompt,
-                image_size: '1152x2048',
-                aspect_ratio: '9:16',
-                resolution: '2K',
-                quality: api.channel === 'official' ? 'medium' : 'low',
-                reference_images: referenceUrl ? [referenceUrl] : [],
-            }),
-        });
-    } catch (cause) {
-        throw createImageGenerationError('浏览器未能连接生图接口', {
-            provider: 'GPT Image 兼容接口', stage: '提交生图任务', endpoint: submitEndpoint, cause,
-        });
-    }
-    if (!response.ok) throw createImageGenerationError('提交生图任务失败', {
-        provider: 'GPT Image 兼容接口', stage: '提交生图任务', endpoint: submitEndpoint,
-        status: response.status, statusText: response.statusText, responseBody: await readImageErrorResponse(response),
-    });
-    const submitted = await response.json().catch(cause => {
-        throw createImageGenerationError('生图接口返回的任务信息不是有效 JSON', {
-            provider: 'GPT Image 兼容接口', stage: '解析任务响应', endpoint: submitEndpoint, cause,
-        });
-    });
-    const taskId = submitted?.data?.task_id;
-    if (!taskId) throw createImageGenerationError(submitted?.message || '接口未返回生图任务编号', {
-        provider: 'GPT Image 兼容接口', stage: '解析任务响应', endpoint: submitEndpoint,
-        responseBody: JSON.stringify(submitted, null, 2).slice(0, 3000),
-    });
-
-    const imageUrl = await pollMxApiImageTask(base, api.apiKey, String(taskId));
-    return await downloadGeneratedImage(imageUrl);
-}
-
 /** 同一个 blobref 同时写入角色图片消息与相册，避免 2K base64 双份占用。 */
 export async function persistGeneratedCharacterImage(
     image: Blob | string,
