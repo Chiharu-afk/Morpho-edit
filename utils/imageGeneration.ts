@@ -196,6 +196,80 @@ async function generateCharacterImageRequest(
 
     const referenceUrl = /^https?:\/\//i.test(cfg.referenceImage || '') ? cfg.referenceImage!.trim() : '';
     const prompt = buildGenerationPrompt(char, cfg, request, !!referenceUrl);
+    const endpoint = resolveOpenAiImageEndpoint(api.baseUrl);
+    const modelName = (api.model || 'gpt-image-2.5').trim();
+
+    let response: Response;
+    try {
+        response = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                Authorization: `Bearer ${api.apiKey.trim()}`,
+            },
+            body: JSON.stringify({
+                model: modelName,
+                prompt,
+                n: 1,
+                size: '1024x1024',
+            }),
+        });
+    } catch (cause) {
+        throw createImageGenerationError('浏览器未能连接生图接口', {
+            provider: 'OpenAI 兼容生图接口',
+            stage: '提交生图任务',
+            endpoint,
+            cause,
+        });
+    }
+
+    if (!response.ok) {
+        throw createImageGenerationError('提交生图任务失败', {
+            provider: 'OpenAI 兼容生图接口',
+            stage: '提交生图任务',
+            endpoint,
+            status: response.status,
+            statusText: response.statusText,
+            responseBody: await readImageErrorResponse(response),
+        });
+    }
+
+    const result = await response.json().catch(cause => {
+        throw createImageGenerationError('生图接口返回的不是有效 JSON', {
+            provider: 'OpenAI 兼容生图接口',
+            stage: '解析任务响应',
+            endpoint,
+            cause,
+        });
+    });
+
+    const first = result?.data?.[0];
+    if (typeof first?.url === 'string' && first.url.trim()) {
+        return await downloadGeneratedImage(first.url.trim());
+    }
+    if (typeof first?.b64_json === 'string' && first.b64_json.trim()) {
+        const binary = atob(first.b64_json.trim());
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+        return new Blob([bytes], { type: 'image/png' });
+    }
+
+    throw createImageGenerationError(result?.error?.message || result?.message || '接口未返回有效图片地址或 Base64', {
+        provider: 'OpenAI 兼容生图接口',
+        stage: '解析任务结果',
+        endpoint,
+        responseBody: JSON.stringify(result, null, 2).slice(0, 3000),
+    });
+}
+
+    if (!api.apiKey.trim()) throw new Error('生图 API Key 尚未配置');
+    const cfg = char.imageGeneration;
+    if (!cfg?.enabled) throw new Error('当前角色尚未开启生图');
+
+    const referenceUrl = /^https?:\/\//i.test(cfg.referenceImage || '') ? cfg.referenceImage!.trim() : '';
+    const prompt = buildGenerationPrompt(char, cfg, request, !!referenceUrl);
     const base = normalizeImageApiBase(api.baseUrl);
     const headers: Record<string, string> = {
         'Content-Type': 'application/json',
