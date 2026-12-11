@@ -1512,11 +1512,11 @@ const Chat: React.FC = () => {
     const handleRegenerateGeneratedImage = useCallback(async (message: Message) => {
         if (!char || regeneratingGeneratedImageIds.has(message.id)) return;
         const useNovelAi = Boolean(char.novelAiImageGeneration?.enabled && apiConfig.novelAiImageGeneration);
-const useLegacyImageGen = Boolean(char.imageGeneration?.enabled);
-if (!useNovelAi && !useLegacyImageGen) {
-  addToast('请先为当前角色开启并配置生图 2.0', 'error');
-  return;
-}
+        const useLegacyImageGen = Boolean(char.imageGeneration?.enabled);
+        if (!useNovelAi && !useLegacyImageGen) {
+            addToast('请先为当前角色开启并配置生图 2.0', 'error');
+            return;
+        }
         const metadata = message.metadata || {};
         const savedDirective = metadata.imageDirective as Partial<ImageGenerationDirective> | undefined;
         const prompt = String(savedDirective?.prompt || metadata.scenePrompt || '').trim();
@@ -1532,19 +1532,28 @@ if (!useNovelAi && !useLegacyImageGen) {
         };
         setRegeneratingGeneratedImageIds(previous => new Set(previous).add(message.id));
         try {
-            const image = await generateNovelAiCharacterImage(imageApi, char, directive, {
-                feature: '单人聊天 · 生图 2.0 · 重新生成',
-            });
+            let image: Blob | string;
+            if (useNovelAi) {
+                const imageApi = apiConfig.novelAiImageGeneration!;
+                image = await generateNovelAiCharacterImage(imageApi, char, directive, {
+                    feature: '单人聊天 · 生图 2.0 · 重新生成',
+                });
+            } else {
+                const imageApi = apiConfig.imageGeneration;
+                image = await generateCharacterImage(imageApi, char, directive, {
+                    feature: '单人聊天 · 生图 · 重新生成',
+                });
+            }
             const contextAtImage = messages.filter(item => item.id <= message.id);
             const ref = await replaceGeneratedCharacterImage(image, message, char, contextAtImage, directive);
             setMessages(previous => previous.map(item => item.id === message.id
-                ? { ...item, content: ref, metadata: { ...(item.metadata || {}), imageDirective: directive, imageProvider: 'novelai', regeneratedAt: Date.now() } }
+                ? { ...item, content: ref, metadata: { ...(item.metadata || {}), imageDirective: directive, imageProvider: useNovelAi ? 'novelai' : 'standard', regeneratedAt: Date.now() } }
                 : item));
             addToast('图片已重新生成并保存到角色相册', 'success');
         } catch (error: any) {
             addToast(getImageGenerationErrorSummary(error, '图片重新生成失败'), 'error');
             showError('图片重新生成失败 · 可复制排错详情', formatImageGenerationError(error, {
-                feature: '单人聊天 · 生图 2.0 · 重新生成',
+                feature: '单人聊天 · 生图 · 重新生成',
             }));
         } finally {
             setRegeneratingGeneratedImageIds(previous => {
@@ -1553,7 +1562,7 @@ if (!useNovelAi && !useLegacyImageGen) {
                 return next;
             });
         }
-    }, [apiConfig.novelAiImageGeneration, char, messages, regeneratingGeneratedImageIds, addToast, showError]);
+    }, [apiConfig.imageGeneration, apiConfig.novelAiImageGeneration, char, messages, regeneratingGeneratedImageIds, addToast, showError]);
 
     const handleImageSelect = async (file: File) => {
         try {
