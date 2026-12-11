@@ -252,7 +252,8 @@ async function generateCharacterImageRequest(
                 cause,
             });
         }
-  
+    }
+
     if (!response.ok) {
         throw createImageGenerationError('提交生图任务失败', {
             provider: 'OpenAI 兼容生图接口',
