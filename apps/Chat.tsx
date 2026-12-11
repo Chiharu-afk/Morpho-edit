@@ -39,7 +39,7 @@ import LuckinHelpModal from '../components/luckin/LuckinHelpModal';
 import { PRESET_THEMES, DEFAULT_ARCHIVE_PROMPTS } from '../components/chat/ChatConstants';
 import { resolveChatTheme } from '../utils/groupChat/theme';
 import type { ImageGenerationDirective } from '../utils/imageGeneration';
-import { replaceGeneratedCharacterImage } from '../utils/imageGeneration';
+import { generateCharacterImage, replaceGeneratedCharacterImage } from '../utils/imageGeneration';
 import { generateNovelAiCharacterImage } from '../utils/novelAiImageGeneration';
 import { formatImageGenerationError, getImageGenerationErrorSummary } from '../utils/imageGenerationError';
 import ChatHeader from '../components/chat/ChatHeaderShell';
