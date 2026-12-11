@@ -252,7 +252,6 @@ async function generateCharacterImageRequest(
                 cause,
             });
         }
-    }
     } catch (cause) {
         throw createImageGenerationError('浏览器未能连接生图接口', {
             provider: 'OpenAI 兼容生图接口',
