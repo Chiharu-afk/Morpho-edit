@@ -1511,11 +1511,12 @@ const Chat: React.FC = () => {
 
     const handleRegenerateGeneratedImage = useCallback(async (message: Message) => {
         if (!char || regeneratingGeneratedImageIds.has(message.id)) return;
-        const imageApi = apiConfig.novelAiImageGeneration;
-        if (!char.novelAiImageGeneration?.enabled || !imageApi) {
-            addToast('请先为当前角色开启并配置生图 2.0', 'error');
-            return;
-        }
+        const useNovelAi = Boolean(char.novelAiImageGeneration?.enabled && apiConfig.novelAiImageGeneration);
+const useLegacyImageGen = Boolean(char.imageGeneration?.enabled);
+if (!useNovelAi && !useLegacyImageGen) {
+  addToast('请先为当前角色开启并配置生图 2.0', 'error');
+  return;
+}
         const metadata = message.metadata || {};
         const savedDirective = metadata.imageDirective as Partial<ImageGenerationDirective> | undefined;
         const prompt = String(savedDirective?.prompt || metadata.scenePrompt || '').trim();
