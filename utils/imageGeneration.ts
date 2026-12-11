@@ -107,7 +107,7 @@ export function buildImageGenerationDecisionPrompt(
 
 需要发图时，先以角色当前的语气自然回复 ${userProfile.name}，可以是一至三个简短气泡；然后在回复末尾附加下面的控制块。控制块不会显示给用户，不要在正文中解释工具、API 或提示词：
 ${IMAGE_GENERATION_OPEN}
-{"prompt":"用简洁、可视化的语言描述画面、环境、表情、姿势、镜头和光线；不要重复人物固定长相","selfie":true}
+{"prompt":"必须明确写出具体动作、身体姿势、手部动作、镜头景别（如半身照/俯拍/侧拍/对镜自拍/远景）与环境光线，每次变换不同姿势与构图；不要重复人物固定长相","selfie":true}
 ${IMAGE_GENERATION_CLOSE}
 
 - selfie=true：自拍或明显由角色自己拍摄的照片；其他画面填 false。
@@ -151,11 +151,11 @@ ${request.prompt}
 
 IDENTITY PRIORITY:
 ${hasReference
-    ? 'Use the supplied reference image for BOTH facial identity and rendering art style. Preserve the exact same recognizable face, facial proportions, eyes, nose, lips, jawline, silver-white hair texture, and soft 2.5D semi-realistic CG rendering finish. Only adapt the pose, expression, clothing, and background to fit the current scene request.'
+    ? 'Use the supplied reference image ONLY for the character\'s facial identity (eyes, nose, lips, jawline, silver-white hair color, left black stud earring, thin silver chain) and 2.5D semi-realistic CG rendering style. COMPLETELY DISCARD the reference image\'s head tilt, pose, arm position, camera angle, and tight crop. Generate a brand-new pose, body posture, camera distance, and composition that strictly match the SCENE REQUEST.'
     : 'Keep the person internally consistent with the identity anchors. Do not invent conflicting hair color, eye color or defining features.'}
 ${request.selfie
-    ? 'This is a selfie. Use a believable handheld/front-camera composition, natural eye contact and a candid phone-photo feeling while preserving the reference character face and CG rendering style.'
-    : 'Use the requested camera viewpoint and scene while keeping the same character identity and CG rendering style.'}
+    ? 'This is a selfie. Vary the camera angle and pose naturally (such as mirror selfie, side-angle shot, leaning back, looking slightly away, or holding a phone at arm\'s length) while preserving the reference character face and CG rendering style.'
+    : 'Use a dynamic third-person camera angle, half-body or medium shot framing, and natural body posture matching the scene while keeping the same character identity and CG rendering style.'}
 VISUAL STYLE:
 Match the exact art style of the reference image and identity anchors. Do not convert the character into real-life camera photography. Give the background an appropriate depth-of-field treatment so the character remains the visual focus.
 Clothing is flexible and may follow the scene; appearance anchors are guidance, not a rigid costume lock.
