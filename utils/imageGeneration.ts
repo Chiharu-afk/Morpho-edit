@@ -252,15 +252,7 @@ async function generateCharacterImageRequest(
                 cause,
             });
         }
-    } catch (cause) {
-        throw createImageGenerationError('浏览器未能连接生图接口', {
-            provider: 'OpenAI 兼容生图接口',
-            stage: '提交生图任务',
-            endpoint,
-            cause,
-        });
-    }
-
+  
     if (!response.ok) {
         throw createImageGenerationError('提交生图任务失败', {
             provider: 'OpenAI 兼容生图接口',
