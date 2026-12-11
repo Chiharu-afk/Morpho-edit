@@ -56,12 +56,13 @@ export function isImageApiVerified(config?: ImageGenerationApiConfig): boolean {
     );
 }
 
-function resolveOpenAiImageEndpoint(baseUrl: string): string {
+function resolveOpenAiImageEndpoint(baseUrl: string, useEdits = false): string {
     const clean = (baseUrl || DEFAULT_IMAGE_API_URL).trim().replace(/\/+$/, '');
     const normalized = clean.replace(/\/api\/v[12](?:\/.*)?$/i, '');
+    const path = useEdits ? 'images/edits' : 'images/generations';
     return normalized.endsWith('/v1')
-        ? `${normalized}/images/generations`
-        : `${normalized}/v1/images/generations`;
+        ? `${normalized}/${path}`
+        : `${normalized}/v1/${path}`;
 }
 
 function resolveOpenAiModelsEndpoint(baseUrl: string): string {
@@ -150,13 +151,13 @@ ${request.prompt}
 
 IDENTITY PRIORITY:
 ${hasReference
-    ? 'Use the supplied reference image only for facial identity. Preserve the same recognizable face, facial proportions, bone structure, eyes, nose, mouth, face shape and distinctive facial features. Do not replace the person with a merely similar-looking person. Do not inherit the reference image\'s hairstyle, hair color, clothing, accessories, pose, composition, background, lighting or visual style; determine those from the identity anchors and current scene request instead.'
+    ? 'Use the supplied reference image for BOTH facial identity and rendering art style. Preserve the exact same recognizable face, facial proportions, eyes, nose, lips, jawline, silver-white hair texture, and soft 2.5D semi-realistic CG rendering finish. Only adapt the pose, expression, clothing, and background to fit the current scene request.'
     : 'Keep the person internally consistent with the identity anchors. Do not invent conflicting hair color, eye color or defining features.'}
 ${request.selfie
-    ? 'This is a selfie. Use a believable handheld/front-camera composition, natural eye contact and a candid phone-photo feeling. The photographed person must match the reference identity.'
-    : 'Use the requested camera viewpoint and scene while keeping the same character identity.'}
+    ? 'This is a selfie. Use a believable handheld/front-camera composition, natural eye contact and a candid phone-photo feeling while preserving the reference character face and CG rendering style.'
+    : 'Use the requested camera viewpoint and scene while keeping the same character identity and CG rendering style.'}
 VISUAL STYLE:
-Default to a refined semi-realistic pseudo-impasto digital painting style (伪厚涂), with natural skin texture, soft painterly shading and cohesive brushwork. Give the background an appropriate depth-of-field treatment so the character remains the visual focus, using subtle blur or bokeh where suitable.
+Match the exact art style of the reference image and identity anchors. Do not convert the character into real-life camera photography. Give the background an appropriate depth-of-field treatment so the character remains the visual focus.
 Clothing is flexible and may follow the scene; appearance anchors are guidance, not a rigid costume lock.
 No captions, watermarks, UI, split panels or extra duplicate people unless the scene explicitly requires them.`;
 }
@@ -196,24 +197,62 @@ async function generateCharacterImageRequest(
 
     const referenceUrl = /^https?:\/\//i.test(cfg.referenceImage || '') ? cfg.referenceImage!.trim() : '';
     const prompt = buildGenerationPrompt(char, cfg, request, !!referenceUrl);
-    const endpoint = resolveOpenAiImageEndpoint(api.baseUrl);
     const modelName = (api.model || 'gpt-image-2.5').trim();
+    const headers = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${api.apiKey.trim()}`,
+    };
 
-    let response: Response;
-    try {
-        response = await fetch(endpoint, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                Authorization: `Bearer ${api.apiKey.trim()}`,
-            },
-            body: JSON.stringify({
-                model: modelName,
-                prompt,
-                n: 1,
-                size: '1024x1024',
-            }),
-        });
+    let response: Response | null = null;
+    let endpoint = resolveOpenAiImageEndpoint(api.baseUrl, !!referenceUrl);
+
+    if (referenceUrl) {
+        try {
+            const editRes = await fetch(endpoint, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                    model: modelName,
+                    prompt,
+                    images: [{ image_url: referenceUrl }],
+                    n: 1,
+                    size: '1024x1024',
+                }),
+            });
+            if (editRes.ok || ![404, 405, 422].includes(editRes.status)) {
+                response = editRes;
+            }
+        } catch {
+            // Fall through to standard generations endpoint if edits route isn't supported
+        }
+    }
+
+    if (!response) {
+        endpoint = resolveOpenAiImageEndpoint(api.baseUrl, false);
+        const fallbackPrompt = referenceUrl
+            ? `Reference character image URL: ${referenceUrl}\n\n${prompt}`
+            : prompt;
+
+        try {
+            response = await fetch(endpoint, {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                    model: modelName,
+                    prompt: fallbackPrompt,
+                    n: 1,
+                    size: '1024x1024',
+                }),
+            });
+        } catch (cause) {
+            throw createImageGenerationError('浏览器未能连接生图接口', {
+                provider: 'OpenAI 兼容生图接口',
+                stage: '提交生图任务',
+                endpoint,
+                cause,
+            });
+        }
+    }
     } catch (cause) {
         throw createImageGenerationError('浏览器未能连接生图接口', {
             provider: 'OpenAI 兼容生图接口',
